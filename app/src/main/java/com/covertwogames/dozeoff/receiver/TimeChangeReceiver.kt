@@ -16,9 +16,9 @@ import com.covertwogames.dozeoff.util.PrefsManager
  *
  *  - Max's standing clock: deep Doze would be allowed again until it fired.
  *    Re-arming puts it back one interval from the new time.
- *  - Balanced's brief 3-second clock, if one is pending: it would stop
- *    pulling the phone out of Doze, and the chain waits on it. Placing it
- *    again makes it fire 3 seconds from the new time.
+ *  - The brief 3-second clock, if one is pending: it would stop pulling the
+ *    phone out of Doze. Placing it again makes it fire 3 seconds from the
+ *    new time.
  *
  * Plain wake-ups run on the phone's uptime clock, which a clock change doesn't
  * move, so nothing else is touched. Re-arming them would only push the next
@@ -39,7 +39,11 @@ class TimeChangeReceiver : BroadcastReceiver() {
 
             if (HeartbeatReceiver.usesStandingClockNow(context)) {
                 Log.d(TAG, "System time changed, re-arming Max's standing clock")
+                // Re-arming cancels any brief clock. If Max had just placed
+                // one to end deep Doze, place it again from the new time.
+                val briefPending = HeartbeatReceiver.shortLeadRecentlyPlaced()
                 HeartbeatReceiver.scheduleNextPulse(context)
+                if (briefPending) HeartbeatReceiver.placeShortLeadAlarmClock(context, "MAX")
             } else if (HeartbeatReceiver.isUsingBalancedScheduling(context) &&
                 HeartbeatReceiver.shortLeadRecentlyPlaced()
             ) {

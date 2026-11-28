@@ -95,6 +95,17 @@
                 </LinearLayout>
 
                 <TextView
+                    android:id="@+id/chargingText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:gravity="center"
+                    android:text="Paused while charging. Doze automatically disabled when charging"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
+                <TextView
                     android:id="@+id/lastPulseText"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -155,6 +166,81 @@
                         app:strokeColor="@color/text_secondary" />
 
                 </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            </LinearLayout>
+
+        </androidx.cardview.widget.CardView>
+
+        <!-- Warning from the restart check, the stopped check, or a
+             condition DozeOff watches. Hidden unless there is one. -->
+        <androidx.cardview.widget.CardView
+            android:id="@+id/alertCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/surface"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="14dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="4dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_warning"
+                        app:tint="@color/warning" />
+
+                    <TextView
+                        android:id="@+id/alertText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:lineSpacingExtra="3dp"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="24dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnAlertAction"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:padding="8dp"
+                        android:text="See the fix"
+                        android:textColor="@color/primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnAlertDismiss"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:padding="8dp"
+                        android:text="Dismiss"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
 
             </LinearLayout>
 
@@ -276,54 +362,50 @@
                     android:layout_marginStart="46dp"
                     android:background="@color/divider" />
 
-                <!-- OEM Settings (conditional) -->
+                <!-- Phone setup checklist -->
                 <LinearLayout
-                    android:id="@+id/healthOem"
+                    android:id="@+id/healthSetup"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackground"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingHorizontal="14dp"
-                    android:paddingVertical="10dp"
-                    android:visibility="gone">
+                    android:paddingVertical="10dp">
 
                     <ImageView
-                        android:id="@+id/iconOem"
+                        android:id="@+id/iconSetup"
                         android:layout_width="22dp"
                         android:layout_height="22dp"
                         android:src="@drawable/ic_check_circle"
                         app:tint="@color/success" />
 
                     <TextView
-                        android:id="@+id/textOem"
+                        android:id="@+id/textSetup"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="10dp"
                         android:layout_weight="1"
-                        android:text="Device settings: Configured"
+                        android:text="Phone setup"
                         android:textColor="@color/text_primary"
                         android:textSize="14sp" />
 
                     <TextView
-                        android:id="@+id/btnFixOem"
+                        android:id="@+id/btnSetup"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:padding="6dp"
-                        android:text="Fix"
+                        android:text="Open"
                         android:textColor="@color/primary"
                         android:textSize="13sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
+                        android:textStyle="bold" />
                 </LinearLayout>
 
                 <View
-                    android:id="@+id/dividerOem"
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginStart="46dp"
-                    android:background="@color/divider"
-                    android:visibility="gone" />
+                    android:background="@color/divider" />
 
                 <!-- Service Running -->
                 <LinearLayout
@@ -369,11 +451,24 @@
 
         </androidx.cardview.widget.CardView>
 
+        <TextView
+            android:id="@+id/btnLateHelp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="4dp"
+            android:background="?attr/selectableItemBackground"
+            android:padding="8dp"
+            android:text="Notifications still late?"
+            android:textColor="@color/primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
         <!-- Support Us Card — compact -->
         <androidx.cardview.widget.CardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="4dp"
             app:cardBackgroundColor="@color/surface"
             app:cardCornerRadius="16dp"
             app:cardElevation="0dp">

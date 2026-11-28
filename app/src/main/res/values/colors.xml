@@ -10,6 +10,4 @@
     <color name="warning">#FBBF24</color>
     <color name="error">#F87171</color>
     <color name="divider">#2A2D3A</color>
-    <color name="badge_success_bg">#1A34D399</color>
-    <color name="badge_warning_bg">#1AFBBF24</color>
 </resources>

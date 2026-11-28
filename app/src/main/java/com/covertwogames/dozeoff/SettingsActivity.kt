@@ -1,11 +1,15 @@
 package com.covertwogames.dozeoff
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.covertwogames.dozeoff.databinding.ActivitySettingsBinding
 import com.covertwogames.dozeoff.receiver.HeartbeatReceiver
 import com.covertwogames.dozeoff.util.PrefsManager
+import com.covertwogames.dozeoff.util.TestLog
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -42,21 +46,61 @@ class SettingsActivity : AppCompatActivity() {
 
             // Reschedule with new interval if protection is active
             if (prefsManager.isEnabled) {
-                HeartbeatReceiver.cancelPulses(this)
                 HeartbeatReceiver.scheduleNextPulse(this)
             }
         }
 
+        setupTestLog()
 
-        // Review button
+
+        // Review button. Play Store first, then a browser, then a message
+        // if the phone has neither.
         binding.btnLeaveReview.setOnClickListener {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW,
                     android.net.Uri.parse("market://details?id=com.covertwogames.dozeoff")))
             } catch (e: Exception) {
-                startActivity(Intent(Intent.ACTION_VIEW,
-                    android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.covertwogames.dozeoff")))
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.covertwogames.dozeoff")))
+                } catch (e2: Exception) {
+                    Toast.makeText(
+                        this,
+                        "Couldn't open Google Play on this phone",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // TEST BUILD ONLY: the test log. Removed for release, along with its
+    // block in the layout.
+    // -----------------------------------------------------------------------
+    private fun setupTestLog() {
+        refreshTestLog()
+        binding.btnTestLogRefresh.setOnClickListener { refreshTestLog() }
+        binding.btnTestLogCopy.setOnClickListener {
+            val text = TestLog.read(this)
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("DozeOff test log", text))
+            Toast.makeText(this, "Test log copied", Toast.LENGTH_SHORT).show()
+        }
+        binding.btnTestLogClear.setOnClickListener {
+            TestLog.clear(this)
+            refreshTestLog()
+        }
+    }
+
+    private fun refreshTestLog() {
+        val text = TestLog.read(this)
+        val lines = text.lines().filter { it.isNotEmpty() }
+        binding.textTestLogCount.text = "${lines.size} lines"
+        binding.textTestLog.text = if (lines.isEmpty()) {
+            "Nothing logged yet."
+        } else {
+            lines.takeLast(40).joinToString("\n")
         }
     }
 }

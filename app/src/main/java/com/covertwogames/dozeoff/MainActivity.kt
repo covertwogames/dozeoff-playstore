@@ -1,8 +1,11 @@
 package com.covertwogames.dozeoff
 
-import android.Manifest
 import android.app.AlarmManager
+import android.app.Dialog
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -11,7 +14,6 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.covertwogames.dozeoff.databinding.ActivityMainBinding
 import com.covertwogames.dozeoff.receiver.HeartbeatReceiver
@@ -23,8 +25,13 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         // How late a pulse can be and still count as proof the alarm chain is
-        // running. Matches the service watchdog's grace period.
+        // running.
         private const val PULSE_FRESH_GRACE_MINUTES = 5
+
+        private const val KEY_WAITING_FOR_ALARM_PERMISSION = "waitingForAlarmPermission"
+        private const val KEY_PENDING_LEVEL = "pendingLevel"
+        private const val KEY_WAITING_FOR_ALARM_FIX = "waitingForAlarmFix"
+        private const val KEY_INTRO_PAGE = "introPage"
     }
 
     private lateinit var binding: ActivityMainBinding
@@ -44,23 +51,53 @@ class MainActivity : AppCompatActivity() {
     // toggle on return.
     private var waitingForAlarmFix = false
 
+    // The first-run explainer, while it is on screen.
+    private var introDialog: Dialog? = null
+
+    // The warning currently shown at the top of the dashboard, if any.
+    private var currentAlert: OutcomeChecker.Alert? = null
+
+    // What Android has just said about the charger, until the next regular
+    // refresh. The battery status the dashboard would otherwise read can lag a
+    // moment behind the plugged-in and unplugged broadcasts.
+    private var chargerOverride: Boolean? = null
+
     private val refreshHandler = Handler(Looper.getMainLooper())
     private val refreshRunnable = object : Runnable {
         override fun run() {
+            chargerOverride = null
             refreshDashboard()
             refreshHandler.postDelayed(this, 15000)
         }
     }
 
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+    // Charger plugged in or pulled out while the dashboard is on screen.
+    private val chargerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent?) {
+            chargerOverride = when (intent?.action) {
+                Intent.ACTION_POWER_CONNECTED -> true
+                Intent.ACTION_POWER_DISCONNECTED -> false
+                else -> return
+            }
             refreshDashboard()
         }
+    }
+    private var chargerReceiverRegistered = false
+
+    private val notificationAccess = NotificationAccess(this) { refreshDashboard() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         prefsManager = PrefsManager(this)
+
+        // A switch of mode that was waiting on the Alarms & reminders screen
+        // when the screen was rotated.
+        savedInstanceState?.let {
+            waitingForAlarmPermission = it.getBoolean(KEY_WAITING_FOR_ALARM_PERMISSION, false)
+            pendingLevel = it.getInt(KEY_PENDING_LEVEL, PrefsManager.LEVEL_MAX)
+            waitingForAlarmFix = it.getBoolean(KEY_WAITING_FOR_ALARM_FIX, false)
+        }
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -98,16 +135,40 @@ class MainActivity : AppCompatActivity() {
 
         // First run after onboarding: show the mode explainer once. Onboarding
         // activates Max directly, so the user never taps the button and would
-        // otherwise never learn the modes exist.
+        // otherwise never learn the modes exist. It is only marked as shown
+        // when the user finishes it, so a rotation part-way through brings it
+        // back on the same page.
         if (prefsManager.protectionLevel == PrefsManager.LEVEL_MAX &&
             !prefsManager.isIntroShown) {
-            prefsManager.isIntroShown = true
-            IntroDialog.show(this)
+            introDialog = IntroDialog.show(
+                this,
+                savedInstanceState?.getInt(KEY_INTRO_PAGE, 0) ?: 0
+            ) {
+                prefsManager.isIntroShown = true
+                introDialog = null
+            }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_WAITING_FOR_ALARM_PERMISSION, waitingForAlarmPermission)
+        outState.putInt(KEY_PENDING_LEVEL, pendingLevel)
+        outState.putBoolean(KEY_WAITING_FOR_ALARM_FIX, waitingForAlarmFix)
+        if (introDialog != null) outState.putInt(KEY_INTRO_PAGE, IntroDialog.currentPage)
     }
 
     override fun onResume() {
         super.onResume()
+
+        // See how the phone has treated DozeOff since it was last open. This
+        // runs before anything below restarts protection, so it sees the
+        // state the phone left things in.
+        try {
+            OutcomeChecker.onAppOpened(this)
+        } catch (e: Exception) {
+            // The checks must never get in the way of the dashboard.
+        }
 
         // Check if returning from alarm permission settings
         if (waitingForAlarmPermission) {
@@ -127,9 +188,9 @@ class MainActivity : AppCompatActivity() {
 
         // Returning from the alarms-blocked Fix. If the permission is now
         // there, restore protection straight away rather than waiting for the
-        // watchdog, whose cooldown could otherwise add up to an interval.
-        // Turning the permission off stops the whole app, so the service may
-        // be gone too: restart it if so, otherwise just re-arm the chain.
+        // safety alarm. Turning the permission off stops the whole app, so the
+        // service may be gone too: restart it if so, otherwise just re-arm the
+        // chain.
         if (waitingForAlarmFix) {
             waitingForAlarmFix = false
             if (prefsManager.protectionLevel != PrefsManager.LEVEL_OFF &&
@@ -143,19 +204,42 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        if (!chargerReceiverRegistered) {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_POWER_CONNECTED)
+                addAction(Intent.ACTION_POWER_DISCONNECTED)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(chargerReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(chargerReceiver, filter)
+            }
+            chargerReceiverRegistered = true
+        }
+
+        chargerOverride = null
         refreshDashboard()
+        refreshSetupRow()
         refreshHandler.postDelayed(refreshRunnable, 15000)
     }
 
     override fun onPause() {
         super.onPause()
         refreshHandler.removeCallbacks(refreshRunnable)
+        if (chargerReceiverRegistered) {
+            try { unregisterReceiver(chargerReceiver) } catch (e: Exception) { /* already gone */ }
+            chargerReceiverRegistered = false
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
         billingManager?.destroy()
         refreshHandler.removeCallbacks(refreshRunnable)
+        // The explainer belongs to this screen. Take it down with it, so a
+        // rotation doesn't leave a dialog attached to a screen that is gone.
+        introDialog?.dismiss()
+        introDialog = null
     }
 
     // -----------------------------------------------------------------------
@@ -174,11 +258,29 @@ class MainActivity : AppCompatActivity() {
     private fun requestAlarmPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             waitingForAlarmPermission = true
-            startActivity(
-                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                    data = Uri.parse("package:$packageName")
-                }
-            )
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                )
+            } catch (e: Exception) {
+                // This phone has no Alarms & reminders screen to open. Put
+                // the toggle back and tell the user where to look.
+                waitingForAlarmPermission = false
+                revertToggle()
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                    .setTitle("Alarms are blocked")
+                    .setMessage(
+                        "DozeOff needs permission to schedule alarms, and your phone " +
+                        "didn't open the screen for it.\n\n" +
+                        "Open Settings, find DozeOff under Apps, and allow Alarms & " +
+                        "reminders. Then come back and choose a mode again."
+                    )
+                    .setPositiveButton("OK", null)
+                    .create()
+                    .show()
+            }
         }
     }
 
@@ -234,7 +336,7 @@ class MainActivity : AppCompatActivity() {
                 if (previousLevel == PrefsManager.LEVEL_OFF) {
                     startDozeOffService()
                 } else {
-                    HeartbeatReceiver.cancelPulses(this)
+                    // Sets the new mode's alarm, then clears the old mode's.
                     HeartbeatReceiver.scheduleNextPulse(this)
                 }
             }
@@ -259,7 +361,9 @@ class MainActivity : AppCompatActivity() {
     // -----------------------------------------------------------------------
     private fun setupHealthChecks() {
         binding.btnFixBattery.setOnClickListener {
-            if (prefsManager.isBatteryStepCompleted &&
+            if (HealthChecker.isBackgroundRestricted(this)) {
+                showBatteryRestrictedDialog()
+            } else if (prefsManager.isBatteryStepCompleted &&
                 !HealthChecker.isBatteryOptimizationExempt(this)) {
                 showBatteryInfoDialog()
             } else {
@@ -281,31 +385,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Android's prompt first. Once Android has stopped showing it, this
+        // opens DozeOff's notification settings instead.
         binding.btnFixNotification.setOnClickListener {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                }
-                startActivity(intent)
-            }
+            notificationAccess.request()
         }
 
-        binding.btnFixOem.setOnClickListener {
-            if (OemDetector.tryLaunchOemSettings(this)) {
-                prefsManager.isOemConfigured = true
-            } else {
-                val guidance = OemDetector.getGuidance(this)
-                Toast.makeText(
-                    this,
-                    guidance?.manualSteps ?: "Please check your device battery settings",
-                    Toast.LENGTH_LONG
-                ).show()
-                prefsManager.isOemConfigured = true
-            }
-            refreshDashboard()
+        val openSetup = View.OnClickListener {
+            startActivity(Intent(this, PhoneSetupActivity::class.java))
         }
+        binding.btnSetup.setOnClickListener(openSetup)
+        binding.healthSetup.setOnClickListener(openSetup)
 
         binding.btnFixService.setOnClickListener {
             // Restart the service without changing the selected mode. Forcing a
@@ -315,6 +405,35 @@ class MainActivity : AppCompatActivity() {
             }
             prefsManager.isEnabled = true
             startDozeOffService()
+            refreshDashboard()
+        }
+
+        binding.btnLateHelp.setOnClickListener {
+            startActivity(Intent(this, LateHelpActivity::class.java))
+        }
+
+        binding.btnAlertAction.setOnClickListener {
+            val alert = currentAlert ?: return@setOnClickListener
+            when (alert.kind) {
+                OutcomeChecker.Alert.Kind.SAMSUNG_SLEEP -> {
+                    SettingsLinks.open(this, "samsung_sleep", SetupGuide.samsungSleepLinks())
+                }
+                else -> {
+                    startActivity(
+                        Intent(this, PhoneSetupActivity::class.java).apply {
+                            putStringArrayListExtra(
+                                PhoneSetupActivity.EXTRA_FOCUS_STEPS,
+                                ArrayList(alert.focusSteps)
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
+        binding.btnAlertDismiss.setOnClickListener {
+            val alert = currentAlert ?: return@setOnClickListener
+            OutcomeChecker.dismiss(this, alert.kind)
             refreshDashboard()
         }
     }
@@ -357,17 +476,22 @@ class MainActivity : AppCompatActivity() {
         // whatever else the dashboard would otherwise say.
         alarmsBlocked = level != PrefsManager.LEVEL_OFF && !canScheduleExactAlarms()
 
+        val pluggedIn = level != PrefsManager.LEVEL_OFF &&
+                (chargerOverride ?: HeartbeatReceiver.isPluggedIn(this))
+
         // The alarm chain lives in Android, not in the service, so it can go
         // on protecting after the service has died. A recent pulse proves it
         // is still running. This can only ever upgrade the status, never
         // downgrade it: a pulse can arrive late on phones that delay alarms
-        // while protection is still in place.
+        // while protection is still in place. While paused or charging the
+        // chain ticks every 30 minutes, and the window follows that.
         val lastPulse = prefsManager.lastPulseTime
         val sinceLastPulse = System.currentTimeMillis() - lastPulse
-        val pulseFreshWindowMs =
-            (prefsManager.pulseIntervalMinutes + PULSE_FRESH_GRACE_MINUTES) * 60 * 1000L
+        val pulseFreshWindowMs = HeartbeatReceiver.currentPeriodMs(this, chargerOverride) +
+                PULSE_FRESH_GRACE_MINUTES * 60 * 1000L
         val pulseFresh = lastPulse > 0 && sinceLastPulse in 0..pulseFreshWindowMs
         val protecting = health.serviceRunning || pulseFresh
+        var showChargingLine = false
 
         if (alarmsBlocked) {
             binding.statusIcon.setColorFilter(getColor(R.color.warning))
@@ -375,11 +499,15 @@ class MainActivity : AppCompatActivity() {
             binding.statusText.setTextColor(getColor(R.color.warning))
             binding.btnDndInfo.visibility = View.VISIBLE
         } else if (level != PrefsManager.LEVEL_OFF && protecting) {
-            if (HeartbeatReceiver.isPausedForDnd(this)) {
+            val pausedForDnd = HeartbeatReceiver.isPausedForDnd(this)
+            if (pausedForDnd || pluggedIn) {
                 binding.statusIcon.setColorFilter(getColor(R.color.success))
                 binding.statusText.text = "Protection Paused"
                 binding.statusText.setTextColor(getColor(R.color.warning))
-                binding.btnDndInfo.visibility = View.VISIBLE
+                // The ? explains the Do Not Disturb pause. The charging pause
+                // is explained by the line under the status.
+                binding.btnDndInfo.visibility = if (pausedForDnd) View.VISIBLE else View.GONE
+                showChargingLine = pluggedIn
             } else {
                 binding.statusIcon.setColorFilter(getColor(R.color.success))
                 binding.statusText.text = if (level == PrefsManager.LEVEL_MAX) {
@@ -396,6 +524,7 @@ class MainActivity : AppCompatActivity() {
             binding.statusText.setTextColor(getColor(R.color.error))
             binding.btnDndInfo.visibility = View.GONE
         }
+        binding.chargingText.visibility = if (showChargingLine) View.VISIBLE else View.GONE
 
         if (lastPulse > 0) {
             val elapsed = System.currentTimeMillis() - lastPulse
@@ -411,7 +540,32 @@ class MainActivity : AppCompatActivity() {
             binding.lastPulseText.text = if (level != PrefsManager.LEVEL_OFF) "Starting up..." else "Disabled"
         }
 
-        if (health.batteryOptimizationExempt) {
+        // The warning card.
+        val alert = try {
+            OutcomeChecker.currentAlert(this)
+        } catch (e: Exception) {
+            null
+        }
+        currentAlert = alert
+        if (alert != null) {
+            binding.alertCard.visibility = View.VISIBLE
+            binding.alertText.text = alert.text
+            binding.btnAlertAction.text = alert.actionLabel ?: ""
+            binding.btnAlertAction.visibility =
+                if (alert.actionLabel != null) View.VISIBLE else View.GONE
+            binding.btnAlertDismiss.visibility = if (alert.canDismiss) View.VISIBLE else View.GONE
+        } else {
+            binding.alertCard.visibility = View.GONE
+        }
+
+        if (health.backgroundRestricted) {
+            // The harshest of Android's three battery settings.
+            binding.iconBattery.setImageResource(R.drawable.ic_warning)
+            binding.iconBattery.setColorFilter(getColor(R.color.error))
+            binding.textBattery.text = "Battery: Restricted"
+            binding.btnFixBattery.text = "Fix"
+            binding.btnFixBattery.visibility = View.VISIBLE
+        } else if (health.batteryOptimizationExempt) {
             binding.iconBattery.setImageResource(R.drawable.ic_check_circle)
             binding.iconBattery.setColorFilter(getColor(R.color.success))
             binding.textBattery.text = "Battery: Unrestricted"
@@ -439,23 +593,6 @@ class MainActivity : AppCompatActivity() {
             "Notifications: Not allowed"
         )
 
-        if (health.needsOemSetup) {
-            binding.healthOem.visibility = View.VISIBLE
-            binding.dividerOem.visibility = View.VISIBLE
-            val oemName = OemDetector.getGuidance(this)?.manufacturerName ?: "Device"
-            updateHealthItem(
-                health.oemConfigured,
-                binding.iconOem,
-                binding.textOem,
-                binding.btnFixOem,
-                "$oemName settings: Configured",
-                "$oemName settings: Not configured"
-            )
-        } else {
-            binding.healthOem.visibility = View.GONE
-            binding.dividerOem.visibility = View.GONE
-        }
-
         updateHealthItem(
             health.serviceRunning,
             binding.iconService,
@@ -473,6 +610,30 @@ class MainActivity : AppCompatActivity() {
         }
         billingManager?.getFormattedPrice(BillingManager.PRODUCT_HIGH_FIVE)?.let {
             binding.btnTipHighFive.text = "🙌 $it"
+        }
+    }
+
+    /**
+     * The Phone setup row. Refreshed when the dashboard comes back on screen
+     * rather than on the 15-second tick, because working it out asks the
+     * phone several questions and none of the answers change while the user
+     * is just looking at the dashboard.
+     */
+    private fun refreshSetupRow() {
+        val summary = try {
+            SetupGuide.summary(this)
+        } catch (e: Exception) {
+            return
+        }
+        binding.textSetup.text = summary.rowText
+        if (summary.allGood) {
+            binding.iconSetup.setImageResource(R.drawable.ic_check_circle)
+            binding.iconSetup.setColorFilter(getColor(R.color.success))
+            binding.btnSetup.text = "View"
+        } else {
+            binding.iconSetup.setImageResource(R.drawable.ic_warning)
+            binding.iconSetup.setColorFilter(getColor(R.color.warning))
+            binding.btnSetup.text = "Open"
         }
     }
 
@@ -522,6 +683,28 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             // Play Services unavailable — silently skip
         }
+    }
+
+    private fun showBatteryRestrictedDialog() {
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Battery is set to Restricted")
+            .setMessage(
+                "With this setting Android blocks DozeOff from working in the " +
+                "background, so it can't keep your phone out of Doze. Open App " +
+                "Info, tap Battery, and choose Unrestricted."
+            )
+            .setPositiveButton("Open App Info") { _, _ ->
+                if (!SettingsLinks.openAppInfo(this, "battery_restricted")) {
+                    Toast.makeText(
+                        this,
+                        "Please open Settings > Apps > DozeOff > Battery and select Unrestricted",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            .setNegativeButton("Dismiss", null)
+            .create()
+            .show()
     }
 
     private fun showBatteryInfoDialog() {

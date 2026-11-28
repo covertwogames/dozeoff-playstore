@@ -35,6 +35,7 @@ class BillingManager(
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                     Log.d(TAG, "Billing client connected")
                     queryProducts()
+                    finishOutstandingPurchases()
                 } else {
                     Log.e(TAG, "Billing setup failed: ${result.debugMessage}")
                 }
@@ -79,6 +80,36 @@ class BillingManager(
         }
     }
 
+    /**
+     * Finishes any tip that was paid for but never confirmed with Google.
+     *
+     * A tip has to be confirmed after it is paid, or Google refunds it after
+     * three days. That normally happens the moment the purchase completes,
+     * but it is missed if the connection drops right then, or if the payment
+     * only goes through later while the app is closed (cash and bank-transfer
+     * payment methods work that way). Until it is finished, Google also
+     * treats that tip as still owned and won't sell it again. Runs silently
+     * each time the dashboard connects to Google Play.
+     */
+    private fun finishOutstandingPurchases() {
+        val params = QueryPurchasesParams.newBuilder()
+            .setProductType(BillingClient.ProductType.INAPP)
+            .build()
+
+        billingClient?.queryPurchasesAsync(params) { billingResult, purchases ->
+            if (billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
+                Log.e(TAG, "Purchase query failed: ${billingResult.debugMessage}")
+                return@queryPurchasesAsync
+            }
+            for (purchase in purchases) {
+                if (purchase.purchaseState == Purchase.PurchaseState.PURCHASED) {
+                    Log.d(TAG, "Finishing an outstanding tip")
+                    handlePurchase(purchase, announce = false)
+                }
+            }
+        }
+    }
+
     fun getFormattedPrice(productId: String): String? {
         return productDetailsList[productId]
             ?.oneTimePurchaseOfferDetails
@@ -113,7 +144,7 @@ class BillingManager(
             BillingClient.BillingResponseCode.OK -> {
                 purchases?.forEach { purchase ->
                     if (purchase.purchaseState == Purchase.PurchaseState.PURCHASED) {
-                        handlePurchase(purchase)
+                        handlePurchase(purchase, announce = true)
                     }
                 }
             }
@@ -126,27 +157,39 @@ class BillingManager(
         }
     }
 
-    private fun handlePurchase(purchase: Purchase) {
-        if (!purchase.isAcknowledged) {
-            val acknowledgePurchaseParams = AcknowledgePurchaseParams.newBuilder()
-                .setPurchaseToken(purchase.purchaseToken)
-                .build()
+    /**
+     * Confirms a paid tip with Google, then uses it up so the same tip can be
+     * bought again. [announce] is true for a tip the user has just made, which
+     * gets a thank-you, and false for one being finished quietly on launch.
+     */
+    private fun handlePurchase(purchase: Purchase, announce: Boolean) {
+        if (purchase.isAcknowledged) {
+            // Confirmed earlier, but never used up.
+            consumePurchase(purchase, announce)
+            return
+        }
 
-            billingClient?.acknowledgePurchase(acknowledgePurchaseParams) { billingResult ->
-                if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                    consumePurchase(purchase)
-                }
+        val acknowledgePurchaseParams = AcknowledgePurchaseParams.newBuilder()
+            .setPurchaseToken(purchase.purchaseToken)
+            .build()
+
+        billingClient?.acknowledgePurchase(acknowledgePurchaseParams) { billingResult ->
+            if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                consumePurchase(purchase, announce)
+            } else {
+                Log.e(TAG, "Could not confirm purchase: ${billingResult.debugMessage}")
             }
         }
     }
 
-    private fun consumePurchase(purchase: Purchase) {
+    private fun consumePurchase(purchase: Purchase, announce: Boolean) {
         val consumeParams = ConsumeParams.newBuilder()
             .setPurchaseToken(purchase.purchaseToken)
             .build()
 
         billingClient?.consumeAsync(consumeParams) { billingResult, _ ->
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                if (!announce) return@consumeAsync
                 val productId = purchase.products.firstOrNull() ?: "tip"
                 val label = when (productId) {
                     PRODUCT_COFFEE -> "Coffee"
@@ -156,7 +199,8 @@ class BillingManager(
                 }
                 onPurchaseComplete(label)
             } else {
-                onError("Could not complete purchase.")
+                Log.e(TAG, "Could not finish purchase: ${billingResult.debugMessage}")
+                if (announce) onError("Could not complete purchase.")
             }
         }
     }

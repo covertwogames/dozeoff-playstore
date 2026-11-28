@@ -21,6 +21,13 @@ import androidx.viewpager2.widget.ViewPager2
  */
 object IntroDialog {
 
+    /**
+     * The page the explainer is on. The dashboard saves this when the screen
+     * rotates, so the explainer can come back where it was.
+     */
+    var currentPage = 0
+        private set
+
     private data class Page(
         val showLogo: Boolean,
         val title: String,
@@ -70,7 +77,12 @@ object IntroDialog {
         )
     )
 
-    fun show(activity: Activity) {
+    /**
+     * Shows the explainer starting at [startPage]. [onFinished] runs when the
+     * user taps Done on the last page, and only then; that is the moment the
+     * explainer counts as having been shown.
+     */
+    fun show(activity: Activity, startPage: Int, onFinished: () -> Unit): Dialog {
         val dialog = Dialog(activity, R.style.Theme_DozeOff_Dialog)
         dialog.setContentView(R.layout.dialog_intro)
         dialog.setCancelable(false)
@@ -119,14 +131,21 @@ object IntroDialog {
             }
             button.text = if (position == pages.lastIndex) "Done" else "Next"
         }
-        syncTo(0)
+        val first = startPage.coerceIn(0, pages.lastIndex)
+        currentPage = first
+        pager.setCurrentItem(first, false)
+        syncTo(first)
 
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
-            override fun onPageSelected(position: Int) = syncTo(position)
+            override fun onPageSelected(position: Int) {
+                currentPage = position
+                syncTo(position)
+            }
         })
 
         button.setOnClickListener {
             if (pager.currentItem == pages.lastIndex) {
+                onFinished()
                 dialog.dismiss()
             } else {
                 pager.currentItem = pager.currentItem + 1
@@ -134,6 +153,7 @@ object IntroDialog {
         }
 
         dialog.show()
+        return dialog
     }
 
     private class PageAdapter : RecyclerView.Adapter<PageAdapter.Holder>() {

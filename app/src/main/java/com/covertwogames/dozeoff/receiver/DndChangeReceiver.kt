@@ -6,16 +6,18 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.covertwogames.dozeoff.util.PrefsManager
+import com.covertwogames.dozeoff.util.TestLog
 
 /**
  * Listens for DND state changes in real time.
  *
- * When DND turns on, immediately cancels any pending alarm clock and
- * reschedules, so the clock cannot fire during DND. An alarm clock firing while
- * DND is active causes Android to switch DND off, which reads to the user as
- * their Bedtime Mode mysteriously turning itself off.
+ * When DND turns on, immediately reschedules. That puts a plain wake-up in
+ * place and then cancels any pending alarm clock, so the clock cannot fire
+ * during DND. An alarm clock firing while DND is active causes Android to
+ * switch DND off, which reads to the user as their Bedtime Mode mysteriously
+ * turning itself off.
  *
- * When DND ends, reschedules so the selected mode resumes.
+ * When DND ends, reschedules so the selected mode resumes at once.
  */
 class DndChangeReceiver : BroadcastReceiver() {
 
@@ -37,12 +39,9 @@ class DndChangeReceiver : BroadcastReceiver() {
         val dndActive = HeartbeatReceiver.isDndActive(context)
 
         Log.d(TAG, "DND state changed. Active: $dndActive")
+        TestLog.log(context, "DND ${if (dndActive) "ON" else "off"}")
 
-        // Cancel all pending alarms and reschedule with the appropriate mode.
-        // If DND just turned on, this cancels any pending setAlarmClock
-        // BEFORE it fires (preventing Android from disabling DND).
-        // If DND just turned off, this switches back to setAlarmClock.
-        HeartbeatReceiver.cancelPulses(context)
+        // Sets the alarm that is wanted now, then clears the other kinds.
         HeartbeatReceiver.scheduleNextPulse(context)
     }
 }

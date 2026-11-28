@@ -37,9 +37,7 @@ class AlarmPermissionReceiver : BroadcastReceiver() {
             if (prefsManager.protectionLevel == PrefsManager.LEVEL_OFF) return
 
             if (HealthChecker.isServiceRunning(context)) {
-                // Service survived; only the alarms need putting back. A full
-                // restart would zero the pulse count and could cancel a
-                // Balanced brief clock that is about to fire.
+                // Service survived; only the alarms need putting back.
                 Log.d(TAG, "Alarm permission granted, re-arming chain")
                 HeartbeatReceiver.scheduleNextPulse(context)
             } else {
