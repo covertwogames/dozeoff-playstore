@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.covertwogames.dozeoff.util.PrefsManager
-import com.covertwogames.dozeoff.util.TestLog
 
 /**
  * Listens for DND state changes in real time.
@@ -39,7 +38,6 @@ class DndChangeReceiver : BroadcastReceiver() {
         val dndActive = HeartbeatReceiver.isDndActive(context)
 
         Log.d(TAG, "DND state changed. Active: $dndActive")
-        TestLog.log(context, "DND ${if (dndActive) "ON" else "off"}")
 
         // Sets the alarm that is wanted now, then clears the other kinds.
         HeartbeatReceiver.scheduleNextPulse(context)

@@ -10,4 +10,6 @@
     <color name="warning">#FBBF24</color>
     <color name="error">#F87171</color>
     <color name="divider">#2A2D3A</color>
+    <!-- Background layer of the adaptive launcher icon -->
+    <color name="ic_launcher_background">#E87A2B</color>
 </resources>

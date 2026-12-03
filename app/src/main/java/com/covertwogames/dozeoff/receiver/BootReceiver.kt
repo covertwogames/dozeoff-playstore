@@ -8,7 +8,6 @@ import android.util.Log
 import com.covertwogames.dozeoff.service.DozeOffService
 import com.covertwogames.dozeoff.util.OutcomeChecker
 import com.covertwogames.dozeoff.util.PrefsManager
-import com.covertwogames.dozeoff.util.TestLog
 
 /**
  * Restarts protection after a reboot or an app update.
@@ -32,8 +31,6 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         Log.d(TAG, "Received $action, checking if DozeOff should restart")
-        TestLog.log(context, "BOOT receiver ran for $action")
-
 
         val prefsManager = PrefsManager(context)
         if (prefsManager.protectionLevel == PrefsManager.LEVEL_OFF) {
@@ -58,7 +55,6 @@ class BootReceiver : BroadcastReceiver() {
             // fail quietly rather than crashing. The user will see the
             // "Background service: Stopped" warning on the dashboard.
             Log.e(TAG, "Could not start service: ${e.message}")
-            TestLog.log(context, "BOOT service start REFUSED (${e.javaClass.simpleName})")
         }
     }
 

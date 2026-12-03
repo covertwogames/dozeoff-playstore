@@ -22,7 +22,6 @@ import com.covertwogames.dozeoff.receiver.DndChangeReceiver
 import com.covertwogames.dozeoff.receiver.HeartbeatReceiver
 import com.covertwogames.dozeoff.util.OutcomeChecker
 import com.covertwogames.dozeoff.util.PrefsManager
-import com.covertwogames.dozeoff.util.TestLog
 import java.util.Date
 
 class DozeOffService : Service() {
@@ -132,7 +131,6 @@ class DozeOffService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d(TAG, "Service starting")
-        TestLog.log(this, "SERVICE start (intent=${if (intent == null) "restart by Android" else "normal"})")
 
         // Count a pulse now, before the notification is built, so the
         // dashboard and the notification both show it at once.
@@ -159,7 +157,6 @@ class DozeOffService : Service() {
                     }
                     if (PrefsManager(ctx).protectionLevel == PrefsManager.LEVEL_OFF) return
                     Log.d(TAG, "Charger ${if (pluggedIn) "connected" else "disconnected"}, rescheduling")
-                    TestLog.log(ctx, "CHARGER ${if (pluggedIn) "connected" else "disconnected"}")
                     HeartbeatReceiver.scheduleNextPulse(ctx, pluggedInOverride = pluggedIn)
                 }
             }
@@ -202,22 +199,10 @@ class DozeOffService : Service() {
         if (idleReceiver == null) {
             idleReceiver = object : BroadcastReceiver() {
                 override fun onReceive(ctx: Context, intent: Intent?) {
+                    if (intent?.action != PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED) return
                     val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
 
-                    if (intent?.action != PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED) {
-                        // TEST BUILD ONLY: light Doze changes, for the log.
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            TestLog.log(
-                                ctx,
-                                "DOZE light ${if (pm.isDeviceLightIdleMode) "ENTER" else "exit"}"
-                            )
-                        }
-                        return
-                    }
-
-                    val idle = pm.isDeviceIdleMode
-                    TestLog.log(ctx, "DOZE deep ${if (idle) "ENTER" else "exit"}")
-                    if (idle) {
+                    if (pm.isDeviceIdleMode) {
                         endDozeMaxShouldHaveStopped(ctx)
                         return
                     }
@@ -250,16 +235,14 @@ class DozeOffService : Service() {
                     if (overdue && !coolingDown) {
                         lastRecoveryRearmAt = nowElapsed
                         Log.w(TAG, "Wake-up overdue on natural Doze exit, re-arming")
-                        TestLog.log(ctx, "RECOVERY wake-up overdue on Doze exit, re-arming")
                         HeartbeatReceiver.scheduleNextPulse(ctx)
                     }
                 }
             }
-            val idleFilter = IntentFilter(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
-            if (TestLog.ENABLED && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                idleFilter.addAction(PowerManager.ACTION_DEVICE_LIGHT_IDLE_MODE_CHANGED)
-            }
-            registerQuietly(idleReceiver, idleFilter)
+            registerQuietly(
+                idleReceiver,
+                IntentFilter(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
+            )
         }
 
         // Note that DozeOff is running in this boot, and look at why it last
@@ -277,7 +260,6 @@ class DozeOffService : Service() {
 
     override fun onDestroy() {
         Log.d(TAG, "Service destroyed")
-        TestLog.log(this, "SERVICE destroyed")
 
         // The watchers are going away, so nothing may step back any more.
         // Cleared first, before anything below can reschedule.
@@ -334,10 +316,7 @@ class DozeOffService : Service() {
             if (!HeartbeatReceiver.usesStandingClockNow(ctx)) return
 
             val nowElapsed = SystemClock.elapsedRealtime()
-            if (lastBackstopAt != 0L && nowElapsed - lastBackstopAt < MAX_BACKSTOP_COOLDOWN_MS) {
-                TestLog.log(ctx, "MAX backstop skipped: less than 30 seconds since the last one")
-                return
-            }
+            if (lastBackstopAt != 0L && nowElapsed - lastBackstopAt < MAX_BACKSTOP_COOLDOWN_MS) return
 
             // A new pulse starts a new interval, and a fresh allowance.
             val pulse = PrefsManager(ctx).lastPulseTime
@@ -345,22 +324,11 @@ class DozeOffService : Service() {
                 backstopIntervalPulse = pulse
                 backstopsThisInterval = 0
             }
-            if (backstopsThisInterval >= MAX_BACKSTOP_PER_INTERVAL) {
-                TestLog.log(
-                    ctx,
-                    "MAX backstop skipped: already used $MAX_BACKSTOP_PER_INTERVAL times this interval"
-                )
-                return
-            }
+            if (backstopsThisInterval >= MAX_BACKSTOP_PER_INTERVAL) return
 
             backstopsThisInterval++
             lastBackstopAt = nowElapsed
             Log.d(TAG, "Deep Doze started despite Max's standing clock, ending it")
-            TestLog.log(
-                ctx,
-                "MAX backstop: deep Doze started anyway, ending it " +
-                        "($backstopsThisInterval of $MAX_BACKSTOP_PER_INTERVAL this interval)"
-            )
             HeartbeatReceiver.placeShortLeadAlarmClock(ctx, "MAX")
         } catch (e: Exception) {
             Log.e(TAG, "Max backstop failed: ${e.message}")

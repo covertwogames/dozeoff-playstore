@@ -11,7 +11,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import com.covertwogames.dozeoff.util.DeviceInfo
 import com.covertwogames.dozeoff.util.NotificationAccess
 import com.covertwogames.dozeoff.util.OutcomeChecker
 import com.covertwogames.dozeoff.util.PrefsManager
@@ -19,7 +18,6 @@ import com.covertwogames.dozeoff.util.SettingsLinks
 import com.covertwogames.dozeoff.util.SetupGuide
 import com.covertwogames.dozeoff.util.SetupStep
 import com.covertwogames.dozeoff.util.StepStatus
-import com.covertwogames.dozeoff.util.TestLog
 import com.google.android.material.appbar.MaterialToolbar
 
 /**
@@ -80,14 +78,12 @@ class PhoneSetupActivity : AppCompatActivity() {
 
         focusSteps = intent.getStringArrayListExtra(EXTRA_FOCUS_STEPS) ?: emptyList()
         focusPending = savedInstanceState == null && focusSteps.isNotEmpty()
-
-        TestLog.log(this, DeviceInfo.get(this).summary)
     }
 
     override fun onResume() {
         super.onResume()
         // Coming back from a settings screen: ask Android again.
-        render(log = true)
+        render()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -99,7 +95,7 @@ class PhoneSetupActivity : AppCompatActivity() {
     // Drawing the list
     // -----------------------------------------------------------------------
 
-    private fun render(log: Boolean = false) {
+    private fun render() {
         val header = SetupGuide.header(this)
         val summary = SetupGuide.summary(this)
 
@@ -118,17 +114,14 @@ class PhoneSetupActivity : AppCompatActivity() {
         val inflater = LayoutInflater.from(this)
         stepContainer.removeAllViews()
         var focusView: View? = null
-        val logLine = StringBuilder("SETUP")
 
         for (step in SetupGuide.steps(this)) {
             val status = SetupGuide.statusOf(this, step)
-            logLine.append(' ').append(step.id).append('=').append(status)
             val card = inflater.inflate(R.layout.item_setup_step, stepContainer, false)
             bindStep(card, step, status)
             stepContainer.addView(card)
             if (focusView == null && focusSteps.contains(step.id)) focusView = card
         }
-        if (log) TestLog.log(this, logLine.toString())
 
         provenContainer.removeAllViews()
         addProvenRows(inflater)
@@ -236,7 +229,7 @@ class PhoneSetupActivity : AppCompatActivity() {
         btnOpen.setOnClickListener {
             if (isNotificationStep && !notificationPermissionHeld()) {
                 notificationAccess.request()
-            } else if (!SettingsLinks.open(this, step.id, step.links)) {
+            } else if (!SettingsLinks.open(this, step.links)) {
                 Toast.makeText(
                     this,
                     "Couldn't open that screen. Open your phone's Settings and follow the steps.",
@@ -254,7 +247,6 @@ class PhoneSetupActivity : AppCompatActivity() {
             if (userConfirms && status != StepStatus.CONFIRMED) View.VISIBLE else View.GONE
         btnConfirm.setOnClickListener {
             prefsManager.setStepState(step.id, System.currentTimeMillis())
-            TestLog.log(this, "SETUP ${step.id} confirmed by user")
             toggled.remove(step.id)
             redrawSoon()
         }
@@ -263,7 +255,6 @@ class PhoneSetupActivity : AppCompatActivity() {
         ) View.VISIBLE else View.GONE
         btnSkip.setOnClickListener {
             prefsManager.setStepState(step.id, PrefsManager.STEP_SKIPPED)
-            TestLog.log(this, "SETUP ${step.id} skipped by user")
             toggled.remove(step.id)
             redrawSoon()
         }

@@ -416,7 +416,7 @@ class MainActivity : AppCompatActivity() {
             val alert = currentAlert ?: return@setOnClickListener
             when (alert.kind) {
                 OutcomeChecker.Alert.Kind.SAMSUNG_SLEEP -> {
-                    SettingsLinks.open(this, "samsung_sleep", SetupGuide.samsungSleepLinks())
+                    SettingsLinks.open(this, SetupGuide.samsungSleepLinks())
                 }
                 else -> {
                     startActivity(
@@ -694,7 +694,7 @@ class MainActivity : AppCompatActivity() {
                 "Info, tap Battery, and choose Unrestricted."
             )
             .setPositiveButton("Open App Info") { _, _ ->
-                if (!SettingsLinks.openAppInfo(this, "battery_restricted")) {
+                if (!SettingsLinks.openAppInfo(this)) {
                     Toast.makeText(
                         this,
                         "Please open Settings > Apps > DozeOff > Battery and select Unrestricted",

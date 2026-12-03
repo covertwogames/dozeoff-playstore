@@ -5,7 +5,6 @@ import android.app.ApplicationExitInfo
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Build
-import android.os.PowerManager
 import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.annotation.RequiresApi
@@ -85,7 +84,6 @@ object OutcomeChecker {
             prefs.restartMissAt = 0L
             prefs.restartMissBoot = 0
         }
-        TestLog.log(context, "OUTCOME restart signal handled, boot=$boot")
     }
 
     /** The service has started. */
@@ -93,8 +91,6 @@ object OutcomeChecker {
         noteProcessStart(context)
         val boot = currentBoot(context)
         if (boot != 0) PrefsManager(context).lastAliveBoot = boot
-        TestLog.log(context, DeviceInfo.get(context).summary)
-        TestLog.log(context, describeState(context))
         checkStops(context)
     }
 
@@ -124,7 +120,6 @@ object OutcomeChecker {
                 prefs.restartMissAt = System.currentTimeMillis()
                 prefs.restartMissBoot = boot
                 prefs.restartMissDismissed = false
-                TestLog.log(context, "OUTCOME restart MISSED, boot=$boot (DozeOff did not start by itself)")
             }
             prefs.lastAliveBoot = boot
         }
@@ -202,14 +197,6 @@ object OutcomeChecker {
     // Live conditions
     // -----------------------------------------------------------------------
 
-    fun isBatterySaverOn(context: Context): Boolean {
-        return try {
-            (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode
-        } catch (e: Throwable) {
-            false
-        }
-    }
-
     /** Android's standby bucket for DozeOff, or -1 where it can't be read. */
     fun standbyBucket(context: Context): Int {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return -1
@@ -236,19 +223,6 @@ object OutcomeChecker {
         HealthChecker.isBatteryOptimizationExempt(context) &&
                 !HealthChecker.isBackgroundRestricted(context) &&
                 standbyBucket(context) >= UsageStatsManager.STANDBY_BUCKET_RESTRICTED
-
-    private fun describeState(context: Context): String {
-        val prefs = PrefsManager(context)
-        return "STATE level=${prefs.protectionLevel} interval=${prefs.pulseIntervalMinutes}m " +
-                "exempt=${HealthChecker.isBatteryOptimizationExempt(context)} " +
-                "restricted=${HealthChecker.isBackgroundRestricted(context)} " +
-                "bucket=${standbyBucket(context)} " +
-                "pauseIfUnusedOff=${HealthChecker.isUnusedPauseOff(context)} " +
-                "batterySaver=${isBatterySaverOn(context)} " +
-                "exactAlarms=${HealthChecker.canScheduleExactAlarms(context)} " +
-                "notifications=${HealthChecker.isNotificationPermissionGranted(context)} " +
-                "boot=${currentBoot(context)} bootHandled=${prefs.bootHandledBoot}"
-    }
 
     // -----------------------------------------------------------------------
     // Stopped check
@@ -297,7 +271,6 @@ object OutcomeChecker {
         val prefs = PrefsManager(context)
 
         val forceStopped = Api35Impl.wasForceStopped(context)
-        TestLog.log(context, "OUTCOME wasForceStopped=$forceStopped priorLife=$priorLife")
 
         if (!forceStopped) return
         if (priorLife != true) return
@@ -404,12 +377,6 @@ object OutcomeChecker {
             var stopAt = 0L
             for (record in fresh) {
                 val found = classify(record)
-                TestLog.log(
-                    context,
-                    "EXIT ${formatTime(context, record.timestamp)} reason=${record.reason} " +
-                            "importance=${record.importance} status=${record.status} " +
-                            "desc=\"${record.description ?: ""}\" -> ${found?.kind ?: "ignored"}"
-                )
                 if (found != null) {
                     stop = found
                     stopAt = record.timestamp

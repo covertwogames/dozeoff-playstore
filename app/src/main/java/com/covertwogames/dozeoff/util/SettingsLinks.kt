@@ -60,27 +60,18 @@ object SettingsLinks {
 
     /**
      * Opens the first link that works and returns true, or returns false if
-     * none did. [logTag] names the step in the test log.
+     * none did.
      */
-    fun open(activity: Activity, logTag: String, links: List<Link>): Boolean {
+    fun open(activity: Activity, links: List<Link>): Boolean {
         for (link in links) {
-            val intent = buildIfAvailable(activity, link)
-            if (intent == null) {
-                TestLog.log(activity, "LINK $logTag ${describe(link)} -> not available")
-                continue
-            }
+            val intent = buildIfAvailable(activity, link) ?: continue
             try {
                 activity.startActivity(intent)
-                TestLog.log(activity, "LINK $logTag ${describe(link)} -> OPENED")
                 return true
             } catch (e: Exception) {
-                TestLog.log(
-                    activity,
-                    "LINK $logTag ${describe(link)} -> refused (${e.javaClass.simpleName})"
-                )
+                // Listed but refused to open. Try the next link.
             }
         }
-        TestLog.log(activity, "LINK $logTag nothing opened")
         return false
     }
 
@@ -100,11 +91,11 @@ object SettingsLinks {
         }
     }
 
-    fun openAppInfo(activity: Activity, logTag: String): Boolean =
-        open(activity, logTag, listOf(Link.AppInfo, Link.PlainSettings))
+    fun openAppInfo(activity: Activity): Boolean =
+        open(activity, listOf(Link.AppInfo, Link.PlainSettings))
 
-    fun openNotificationSettings(activity: Activity, logTag: String): Boolean =
-        open(activity, logTag, listOf(Link.NotificationSettings, Link.AppInfo, Link.PlainSettings))
+    fun openNotificationSettings(activity: Activity): Boolean =
+        open(activity, listOf(Link.NotificationSettings, Link.AppInfo, Link.PlainSettings))
 
     /**
      * Builds the intent for a link, or returns null if the link can't be
@@ -192,16 +183,5 @@ object SettingsLinks {
             }
             intent.putExtra(key, value)
         }
-    }
-
-    private fun describe(link: Link): String = when (link) {
-        is Link.Screen -> "screen ${link.packageName}/${link.className}"
-        is Link.Named -> "named ${link.action}"
-        is Link.App -> "app ${link.packageName}"
-        Link.ExemptionPrompt -> "exemption prompt"
-        Link.AlarmAccess -> "alarms & reminders"
-        Link.AppInfo -> "app info"
-        Link.NotificationSettings -> "notification settings"
-        Link.PlainSettings -> "settings"
     }
 }

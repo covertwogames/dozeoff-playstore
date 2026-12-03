@@ -31,9 +31,7 @@ class DeviceInfo private constructor(
     /** Huawei only: running inside HarmonyOS 5 or later's Android container. */
     val isHarmonyNext: Boolean,
     /** True when the software is newer than, or can't be matched to, the wording DozeOff has. */
-    val wordingMayDiffer: Boolean,
-    /** One line for the test log. */
-    val summary: String
+    val wordingMayDiffer: Boolean
 ) {
 
     companion object {
@@ -149,7 +147,6 @@ class DeviceInfo private constructor(
             // the software version. HyperOS still carries the old MIUI value,
             // so the HyperOS one is read first.
             var xiaomiOs = -1
-            var xiaomiNote = ""
             if (family == Family.XIAOMI) {
                 val hyper = systemProperty("ro.mi.os.version.code")
                 val miui = systemProperty("ro.miui.ui.version.name")
@@ -158,31 +155,17 @@ class DeviceInfo private constructor(
                     hyper.isEmpty() && miui.isNotEmpty() -> 0
                     else -> -1
                 }
-                xiaomiNote = " hyperos=\"$hyper\" miui=\"$miui\""
             }
 
-            var vivoNote = ""
             var vivoKnown = true
             if (family == Family.VIVO) {
                 val display = systemProperty("ro.vivo.os.build.display.id")
                 vivoKnown = display.contains("origin", true) || display.contains("funtouch", true)
-                vivoNote = " vivo_os=\"$display\""
             }
 
-            var oppoNote = ""
-            if (family == Family.OPPO) {
-                oppoNote = " oplusrom=\"${systemProperty("ro.build.version.oplusrom")}\"" +
-                        " realmeui=\"${systemProperty("ro.build.version.realmeui")}\""
-            }
-
-            var huaweiNote = ""
             var harmonyNext = false
-            if (family == Family.HUAWEI || family == Family.HONOR) {
-                val container = systemProperty("ro.product.anco.devicetype")
-                harmonyNext = family == Family.HUAWEI && container.isNotEmpty()
-                huaweiNote = " emui=\"${systemProperty("ro.build.version.emui")}\"" +
-                        " magic=\"${systemProperty("ro.build.version.magic")}\"" +
-                        " anco=\"$container\""
+            if (family == Family.HUAWEI) {
+                harmonyNext = systemProperty("ro.product.anco.devicetype").isNotEmpty()
             }
 
             val duraSpeed = isInstalled(context, PKG_DURASPEED) ||
@@ -198,19 +181,13 @@ class DeviceInfo private constructor(
                 else -> false
             }
 
-            val summary = "DEVICE maker=\"${Build.MANUFACTURER}\" brand=\"${Build.BRAND}\" " +
-                    "model=\"${Build.MODEL}\" sdk=${Build.VERSION.SDK_INT} " +
-                    "display=\"${Build.DISPLAY}\" family=$family duraspeed=$duraSpeed" +
-                    xiaomiNote + vivoNote + oppoNote + huaweiNote
-
             return DeviceInfo(
                 family = family,
                 brandName = brandName,
                 xiaomiOsVersion = xiaomiOs,
                 hasDuraSpeed = duraSpeed,
                 isHarmonyNext = harmonyNext,
-                wordingMayDiffer = wordingMayDiffer,
-                summary = summary
+                wordingMayDiffer = wordingMayDiffer
             )
         }
 

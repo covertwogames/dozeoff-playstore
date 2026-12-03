@@ -29,21 +29,21 @@ class NotificationAccess(
         // An answer that comes back at once means Android never showed the
         // prompt. Open the settings screen instead.
         if (!granted && SystemClock.elapsedRealtime() - launchedAt < 600) {
-            SettingsLinks.openNotificationSettings(activity, "notifications")
+            SettingsLinks.openNotificationSettings(activity)
         }
         onChanged()
     }
 
     fun request() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            SettingsLinks.openNotificationSettings(activity, "notifications")
+            SettingsLinks.openNotificationSettings(activity)
             return
         }
         val prefs = PrefsManager(activity)
         val promptWontShow = prefs.notificationPromptAsked &&
                 !activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
         if (promptWontShow) {
-            SettingsLinks.openNotificationSettings(activity, "notifications")
+            SettingsLinks.openNotificationSettings(activity)
             return
         }
         prefs.notificationPromptAsked = true

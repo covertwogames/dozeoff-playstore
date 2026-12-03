@@ -20,7 +20,6 @@ import com.covertwogames.dozeoff.util.PrefsManager
 import com.covertwogames.dozeoff.util.SettingsLinks
 import com.covertwogames.dozeoff.util.SetupGuide
 import com.covertwogames.dozeoff.util.SetupStep
-import com.covertwogames.dozeoff.util.TestLog
 
 /**
  * First-run setup, one screen per step: Android's three permissions, then
@@ -447,7 +446,6 @@ class PermissionFlowActivity : AppCompatActivity() {
                 BrandUi.RETURNED -> {
                     val setupStep = steps[currentStepIndex].setupStep ?: return
                     prefsManager.setStepState(setupStep.id, System.currentTimeMillis())
-                    TestLog.log(this, "ONBOARDING ${setupStep.id} confirmed by user")
                     showSuccessThenAdvance("Done")
                 }
             }
@@ -462,7 +460,7 @@ class PermissionFlowActivity : AppCompatActivity() {
     private fun openBrandSetting() {
         if (currentStepIndex >= steps.size) return
         val setupStep = steps[currentStepIndex].setupStep ?: return
-        if (SettingsLinks.open(this, setupStep.id, setupStep.links)) {
+        if (SettingsLinks.open(this, setupStep.links)) {
             hasLeftForPermission = true
         } else {
             Toast.makeText(
@@ -484,10 +482,7 @@ class PermissionFlowActivity : AppCompatActivity() {
         val setupStep = steps[currentStepIndex].setupStep ?: return
 
         when (setupStep.check?.invoke(this)) {
-            true -> {
-                TestLog.log(this, "ONBOARDING ${setupStep.id} checked on")
-                showSuccessThenAdvance("Done")
-            }
+            true -> showSuccessThenAdvance("Done")
             false -> {
                 brandUi = BrandUi.STILL_OFF
                 binding.btnAction.text = "Try again"

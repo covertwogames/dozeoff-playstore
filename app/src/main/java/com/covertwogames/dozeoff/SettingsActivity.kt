@@ -1,7 +1,5 @@
 package com.covertwogames.dozeoff
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
@@ -9,7 +7,6 @@ import androidx.appcompat.app.AppCompatActivity
 import com.covertwogames.dozeoff.databinding.ActivitySettingsBinding
 import com.covertwogames.dozeoff.receiver.HeartbeatReceiver
 import com.covertwogames.dozeoff.util.PrefsManager
-import com.covertwogames.dozeoff.util.TestLog
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -50,9 +47,6 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
-        setupTestLog()
-
-
         // Review button. Play Store first, then a browser, then a message
         // if the phone has neither.
         binding.btnLeaveReview.setOnClickListener {
@@ -71,36 +65,6 @@ class SettingsActivity : AppCompatActivity() {
                     ).show()
                 }
             }
-        }
-    }
-
-    // -----------------------------------------------------------------------
-    // TEST BUILD ONLY: the test log. Removed for release, along with its
-    // block in the layout.
-    // -----------------------------------------------------------------------
-    private fun setupTestLog() {
-        refreshTestLog()
-        binding.btnTestLogRefresh.setOnClickListener { refreshTestLog() }
-        binding.btnTestLogCopy.setOnClickListener {
-            val text = TestLog.read(this)
-            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("DozeOff test log", text))
-            Toast.makeText(this, "Test log copied", Toast.LENGTH_SHORT).show()
-        }
-        binding.btnTestLogClear.setOnClickListener {
-            TestLog.clear(this)
-            refreshTestLog()
-        }
-    }
-
-    private fun refreshTestLog() {
-        val text = TestLog.read(this)
-        val lines = text.lines().filter { it.isNotEmpty() }
-        binding.textTestLogCount.text = "${lines.size} lines"
-        binding.textTestLog.text = if (lines.isEmpty()) {
-            "Nothing logged yet."
-        } else {
-            lines.takeLast(40).joinToString("\n")
         }
     }
 }

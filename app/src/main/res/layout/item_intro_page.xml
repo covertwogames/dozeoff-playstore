@@ -22,7 +22,7 @@
                 android:layout_height="80dp"
                 android:layout_marginBottom="20dp"
                 android:contentDescription="@string/app_name"
-                android:src="@mipmap/ic_launcher_round" />
+                android:src="@drawable/logo_mark" />
 
             <TextView
                 android:id="@+id/introTitle"

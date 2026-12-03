@@ -8,14 +8,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
-import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import com.covertwogames.dozeoff.MainActivity
 import com.covertwogames.dozeoff.service.DozeOffService
 import com.covertwogames.dozeoff.util.PrefsManager
-import com.covertwogames.dozeoff.util.TestLog
 
 class HeartbeatReceiver : BroadcastReceiver() {
 
@@ -264,7 +262,6 @@ class HeartbeatReceiver : BroadcastReceiver() {
                 ) {
                     cancelAlarm(context, alarmManager, ACTION_HEARTBEAT, REQUEST_CODE_HEARTBEAT)
                     cancelShortLead(context, alarmManager)
-                    TestLog.log(context, "SCHEDULE standing clock in ${intervalMs / 60000}m")
                 } else {
                     // Balanced, paused for DND, on a charger, or Max on a
                     // phone that refuses alarm clocks. Either way the next
@@ -273,14 +270,12 @@ class HeartbeatReceiver : BroadcastReceiver() {
                     scheduleWakeUp(context, alarmManager, periodMs)
                     cancelAlarm(context, alarmManager, ACTION_STANDING_CLOCK, REQUEST_CODE_STANDING)
                     cancelShortLead(context, alarmManager)
-                    TestLog.log(context, "SCHEDULE wake-up in ${periodMs / 60000}m")
                 }
             } catch (e: Exception) {
                 // Something unexpected went wrong while re-arming. Whatever
                 // else happens, leave a plain wake-up in place so the chain
                 // carries on.
                 Log.e(TAG, "Re-arm failed, falling back to a plain wake-up: ${e.message}")
-                TestLog.log(context, "SCHEDULE failed (${e.javaClass.simpleName}), falling back")
                 try {
                     scheduleWakeUp(context, alarmManager, periodMs)
                 } catch (e2: Exception) {
@@ -352,13 +347,11 @@ class HeartbeatReceiver : BroadcastReceiver() {
                 )
                 lastShortLeadPlacedAt = SystemClock.elapsedRealtime()
                 Log.d(TAG, "$mode: brief clock placed")
-                TestLog.log(context, "$mode brief clock placed")
             } catch (e: Exception) {
                 // This time the device stays in Doze until its next scheduled
                 // alarm. That alarm is already in place, so nothing else is
                 // needed.
                 Log.e(TAG, "$mode: brief clock refused: ${e.message}")
-                TestLog.log(context, "$mode brief clock REFUSED (${e.javaClass.simpleName})")
             }
         }
 
@@ -386,7 +379,6 @@ class HeartbeatReceiver : BroadcastReceiver() {
                 // dashboard reports "Protection Not Working" until the user
                 // restores the permission, at which point the chain is re-armed.
                 Log.e(TAG, "Exact alarm refused, nothing scheduled: ${e.message}")
-                TestLog.log(context, "SCHEDULE wake-up REFUSED (exact alarms not allowed)")
             }
         }
 
@@ -448,7 +440,6 @@ class HeartbeatReceiver : BroadcastReceiver() {
             cancelAlarm(context, alarmManager, ACTION_SAFETY, REQUEST_CODE_SAFETY)
             cancelShortLead(context, alarmManager)
             Log.d(TAG, "All pulses cancelled")
-            TestLog.log(context, "CANCEL all alarms")
         }
     }
 
@@ -474,12 +465,6 @@ class HeartbeatReceiver : BroadcastReceiver() {
             if (prefsManager.protectionLevel == PrefsManager.LEVEL_OFF) return
 
             val idleNow = powerManager.isDeviceIdleMode
-            val lightIdleNow = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                powerManager.isDeviceLightIdleMode
-            } else false
-            val state = "idle=$idleNow light=$lightIdleNow screen=${powerManager.isInteractive} " +
-                    "plugged=${isPluggedIn(context)} dnd=${isDndActive(context)} " +
-                    "service=$serviceWatching"
 
             when (action) {
                 ACTION_STANDING_CLOCK -> {
@@ -488,7 +473,6 @@ class HeartbeatReceiver : BroadcastReceiver() {
                     // keeps the device out of deep Doze rather than repeatedly
                     // pulling it out.
                     Log.d(TAG, "MAX: clock fired, idle=$idleNow")
-                    TestLog.log(context, "PULSE standing clock fired $state")
                     countPulse(prefsManager)
                     scheduleNextPulse(context)
                 }
@@ -500,26 +484,21 @@ class HeartbeatReceiver : BroadcastReceiver() {
                     // place.
                     lastShortLeadPlacedAt = 0L
                     Log.d(TAG, "Brief clock fired, idle=$idleNow")
-                    TestLog.log(context, "BRIEF clock fired $state")
                 }
 
                 ACTION_SAFETY -> {
                     // The chain went quiet. Put it back, and treat this as the
                     // wake-up that was missed.
                     Log.w(TAG, "Safety alarm fired, re-arming the chain")
-                    TestLog.log(context, "SAFETY alarm fired, re-arming $state")
                     handleWakeUp(context, prefsManager, idleNow)
                 }
 
-                else -> {
-                    TestLog.log(context, "PULSE wake-up fired $state")
-                    handleWakeUp(context, prefsManager, idleNow)
-                }
+                // The plain wake-up.
+                else -> handleWakeUp(context, prefsManager, idleNow)
             }
 
         } catch (e: Exception) {
             Log.e(TAG, "Pulse failed: ${e.message}")
-            TestLog.log(context, "PULSE FAILED ${e.javaClass.simpleName}: ${e.message}")
         } finally {
             try {
                 if (wakeLock.isHeld) wakeLock.release()
